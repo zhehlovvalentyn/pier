@@ -80,10 +80,13 @@ function fmtUptime(createdAt) {
 }
 
 const uptimeEls = new Map();
+const gitEls = new Map();
+const gitInfo = new Map();
 
 function renderRepos() {
   reposEl.replaceChildren();
   uptimeEls.clear();
+  gitEls.clear();
   const sessionsByRepo = new Map();
   for (const s of sessions) {
     const arr = sessionsByRepo.get(s.repo_id) || [];
@@ -129,10 +132,31 @@ function renderRepos() {
       const upSpan = document.createElement('span');
       upSpan.className = 'sess-uptime';
       upSpan.textContent = fmtUptime(s.created_at);
-      sli.append(idSpan, statusSpan, upSpan);
+      const delBtn = document.createElement('button');
+      delBtn.className = 'icon-btn';
+      delBtn.textContent = '×';
+      delBtn.title = 'remove session';
+      delBtn.onclick = async (e) => {
+        e.stopPropagation();
+        try {
+          await api('DELETE', `/api/sessions/${s.id}`);
+          sessions = sessions.filter(x => x.id !== s.id);
+          if (tabs.has(s.id)) closeTab(s.id);
+          renderRepos();
+        } catch (err) { showError(err.message); }
+      };
+      const head = document.createElement('div');
+      head.className = 'sess-item-head';
+      head.append(idSpan, statusSpan, upSpan, delBtn);
+      const gitLine = document.createElement('div');
+      gitLine.className = 'sess-git';
+      const info = gitInfo.get(s.id);
+      if (info && info.branch) gitLine.textContent = info.branch + (info.dirty ? ' *' : '');
+      sli.append(head, gitLine);
       sli.onclick = () => activate(s.id);
       sessList.appendChild(sli);
       uptimeEls.set(s.id, upSpan);
+      gitEls.set(s.id, gitLine);
     }
     li.appendChild(sessList);
 
@@ -142,7 +166,7 @@ function renderRepos() {
     const start = document.createElement('button');
     start.className = 'btn';
     start.textContent = '+ session';
-    start.onclick = () => startSession(r, null);
+    start.onclick = () => startSession(r, null, false);
     actions.appendChild(start);
 
     const tokens = document.createElement('button');
@@ -160,10 +184,11 @@ function renderRepos() {
   }
 }
 
-async function startSession(repo, credentials) {
+async function startSession(repo, credentials, skipPermissions) {
   try {
     const body = { repo_id: repo.id };
     if (credentials) body.credentials = credentials;
+    if (skipPermissions) body.skip_permissions = true;
     const s = await api('POST', '/api/sessions', body);
     sessions.push(s);
     renderRepos();
@@ -198,6 +223,13 @@ function buildCredForm(repo) {
   gcp.spellcheck = false;
   wrap.appendChild(gcp);
 
+  const skipLabel = document.createElement('label');
+  skipLabel.className = 'cred-skip';
+  const skip = document.createElement('input');
+  skip.type = 'checkbox';
+  skipLabel.append(skip, document.createTextNode(' skip permissions (claude runs tools without asking — only safe if no tokens)'));
+  wrap.appendChild(skipLabel);
+
   const submit = document.createElement('button');
   submit.className = 'btn';
   submit.textContent = 'start with tokens';
@@ -209,14 +241,31 @@ function buildCredForm(repo) {
     }
     const gcpVal = gcp.value.trim();
     if (gcpVal) creds.gcp_sa_json = gcpVal;
-    startSession(repo, Object.keys(creds).length ? creds : null);
+    startSession(repo, Object.keys(creds).length ? creds : null, skip.checked);
     for (const k of Object.keys(inputs)) inputs[k].value = '';
     gcp.value = '';
+    skip.checked = false;
     wrap.hidden = true;
   };
   wrap.appendChild(submit);
   return wrap;
 }
+
+async function pollGit() {
+  for (const s of sessions) {
+    if (s.status !== 'running') continue;
+    try {
+      const info = await api('GET', `/api/sessions/${s.id}/git`);
+      gitInfo.set(s.id, info);
+      const el = gitEls.get(s.id);
+      if (el) {
+        const next = info.branch ? info.branch + (info.dirty ? ' *' : '') : '';
+        if (el.textContent !== next) el.textContent = next;
+      }
+    } catch {}
+  }
+}
+setInterval(pollGit, 15000);
 
 function tickUptime() {
   if (uptimeEls.size === 0) return;
@@ -377,6 +426,7 @@ async function refresh() {
       if (s.status === 'running' && !tabs.has(s.id)) openTab(s);
     }
     setStatus(tabs.size ? 'connected' : 'ready', tabs.size ? 'ok' : '');
+    pollGit();
   } catch (e) {
     console.error(e);
   }

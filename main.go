@@ -48,6 +48,7 @@ func main() {
 	mux.HandleFunc("GET /api/sessions", authMW(token, listSessionsHandler(state)))
 	mux.HandleFunc("POST /api/sessions", authMW(token, createSessionHandler(state)))
 	mux.HandleFunc("DELETE /api/sessions/{id}", authMW(token, deleteSessionHandler(state)))
+	mux.HandleFunc("GET /api/sessions/{id}/git", authMW(token, sessionGitHandler(state)))
 	mux.HandleFunc("GET /api/sessions/{id}/pty", authMW(token, wsPTYHandler(state)))
 
 	log.Printf("pier ready at http://%s/?token=%s", listenAddr, token)

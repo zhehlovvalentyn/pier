@@ -26,7 +26,7 @@ func dockerCLI(args ...string) (string, error) {
 	return trimmed, nil
 }
 
-func dockerRunDetached(containerName, url, repoID, home string, creds *Credentials) error {
+func dockerRunDetached(containerName, url, repoID, home string, creds *Credentials, skipPerms bool) error {
 	args := []string{
 		"run", "-dit",
 		"--name", containerName,
@@ -44,9 +44,17 @@ func dockerRunDetached(containerName, url, repoID, home string, creds *Credentia
 		args = append(args, "-v", home+"/.gitconfig:/host-gitconfig:ro")
 	}
 	args = append(args, credEnvArgs(creds)...)
-	args = append(args, imageName)
+	args = append(args, imageName, "claude")
+	if skipPerms {
+		args = append(args, "--dangerously-skip-permissions")
+	}
 	_, err := dockerCLI(args...)
 	return err
+}
+
+func dockerExec(container string, cmd ...string) (string, error) {
+	args := append([]string{"exec", container}, cmd...)
+	return dockerCLI(args...)
 }
 
 func credEnvArgs(c *Credentials) []string {

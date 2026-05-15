@@ -145,13 +145,16 @@ header {
   border-radius: 3px;
   cursor: pointer;
   display: flex;
-  gap: 8px;
-  align-items: baseline;
+  flex-direction: column;
+  gap: 1px;
 }
+.sess-item-head { display: flex; gap: 8px; align-items: baseline; }
 .sess-item:hover { background: var(--panel); color: var(--fg); }
 .sess-item.active { color: var(--accent); }
 .sess-status { font-size: 10px; opacity: 0.7; }
 .sess-uptime { font-size: 10px; opacity: 0.7; margin-left: auto; }
+.sess-git { font-size: 10px; opacity: 0.6; padding-left: 2px; }
+.sess-git:empty { display: none; }
 
 .btn {
   background: transparent;
@@ -192,6 +195,8 @@ header {
 }
 .cred-form input:focus,
 .cred-form textarea:focus { outline: none; border-color: var(--accent); }
+.cred-skip { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.cred-skip input { width: auto; }
 
 .icon-btn {
   background: transparent;
