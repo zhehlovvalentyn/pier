@@ -9,6 +9,9 @@ import (
 func dockerRunDetached(containerName, repoPath, repoID, home string) error {
 	cmd := exec.Command("docker", "run", "-dit",
 		"--name", containerName,
+		"--memory", "4g",
+		"--cpus", "2",
+		"--pids-limit", "512",
 		"-v", repoPath+":/workspace",
 		"-v", home+"/.claude:/host-claude:ro",
 		"-v", home+"/.claude.json:/host-claude.json:ro",

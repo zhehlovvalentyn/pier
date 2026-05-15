@@ -22,10 +22,17 @@ func main() {
 	if home == "" {
 		log.Fatal("HOME env var required")
 	}
-	statePath := filepath.Join(home, ".pier", "state.json")
+	pierDir := filepath.Join(home, ".pier")
+	statePath := filepath.Join(pierDir, "state.json")
+	tokenPath := filepath.Join(pierDir, "token")
+
 	state, err := LoadState(statePath)
 	if err != nil {
 		log.Fatalf("load state: %v", err)
+	}
+	token, err := LoadOrCreateToken(tokenPath)
+	if err != nil {
+		log.Fatalf("load token: %v", err)
 	}
 
 	sub, err := fs.Sub(publicFS, "public")
@@ -35,12 +42,13 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.Handle("/", http.FileServer(http.FS(sub)))
-	mux.HandleFunc("/api/repos", reposHandler(state))
-	mux.HandleFunc("/api/repos/{id}", repoByIDHandler(state))
-	mux.HandleFunc("/api/sessions", sessionsHandler(state))
-	mux.HandleFunc("/api/sessions/{id}", sessionByIDHandler(state))
-	mux.HandleFunc("/api/sessions/{id}/pty", wsPTYHandler(state))
+	mux.HandleFunc("/api/repos", authMW(token, reposHandler(state)))
+	mux.HandleFunc("/api/repos/{id}", authMW(token, repoByIDHandler(state)))
+	mux.HandleFunc("/api/sessions", authMW(token, sessionsHandler(state)))
+	mux.HandleFunc("/api/sessions/{id}", authMW(token, sessionByIDHandler(state)))
+	mux.HandleFunc("/api/sessions/{id}/pty", authMW(token, wsPTYHandler(state)))
 
-	log.Printf("pier listening on http://%s  (state=%s)", listenAddr, statePath)
+	log.Printf("pier ready at http://%s/?token=%s", listenAddr, token)
+	log.Printf("state: %s  token: %s", statePath, tokenPath)
 	log.Fatal(http.ListenAndServe(listenAddr, mux))
 }

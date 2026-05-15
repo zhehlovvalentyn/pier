@@ -6,6 +6,21 @@ const statusEl = document.getElementById('status');
 const addRepoBtn = document.getElementById('addRepo');
 
 const enc = new TextEncoder();
+const MAX_RECONNECT_DELAY = 5000;
+const MAX_RECONNECT_ATTEMPTS = 10;
+
+const TOKEN = (() => {
+  const params = new URLSearchParams(location.search);
+  const fromUrl = params.get('token');
+  if (fromUrl) {
+    localStorage.setItem('pier_token', fromUrl);
+    params.delete('token');
+    const q = params.toString();
+    history.replaceState({}, '', location.pathname + (q ? '?' + q : ''));
+    return fromUrl;
+  }
+  return localStorage.getItem('pier_token') || '';
+})();
 
 let repos = [];
 let sessions = [];
@@ -18,12 +33,17 @@ const setStatus = (text, cls) => {
 };
 
 async function api(method, path, body) {
-  const opts = { method };
+  const opts = { method, headers: {} };
+  if (TOKEN) opts.headers['Authorization'] = `Bearer ${TOKEN}`;
   if (body !== undefined) {
-    opts.headers = { 'Content-Type': 'application/json' };
+    opts.headers['Content-Type'] = 'application/json';
     opts.body = JSON.stringify(body);
   }
   const r = await fetch(path, opts);
+  if (r.status === 401) {
+    setStatus('unauthorized — paste URL with ?token=', 'err');
+    throw new Error('unauthorized');
+  }
   if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
   if (r.status === 204) return null;
   return r.json();
@@ -36,6 +56,15 @@ function makeTerm() {
     fontSize: 13,
     theme: { background: '#0e1116', foreground: '#e6edf3', cursor: '#e6edf3' },
   });
+}
+
+function fmtUptime(createdAt) {
+  const t = Math.max(0, Math.floor((Date.now() - new Date(createdAt).getTime()) / 1000));
+  if (t < 60) return `${t}s`;
+  if (t < 3600) return `${Math.floor(t / 60)}m ${t % 60}s`;
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  return `${h}h ${m}m`;
 }
 
 function renderRepos() {
@@ -71,7 +100,16 @@ function renderRepos() {
     for (const s of sessions.filter(x => x.repo_id === r.id)) {
       const sli = document.createElement('li');
       sli.className = 'sess-item' + (s.id === activeId ? ' active' : '');
-      sli.textContent = `${s.id.slice(0, 6)} · ${s.status}`;
+      sli.dataset.sess = s.id;
+      const idSpan = document.createElement('span');
+      idSpan.textContent = s.id.slice(0, 6);
+      const statusSpan = document.createElement('span');
+      statusSpan.className = 'sess-status';
+      statusSpan.textContent = s.status;
+      const upSpan = document.createElement('span');
+      upSpan.className = 'sess-uptime';
+      upSpan.textContent = fmtUptime(s.created_at);
+      sli.append(idSpan, statusSpan, upSpan);
       sli.onclick = () => activate(s.id);
       sessList.appendChild(sli);
     }
@@ -92,6 +130,55 @@ function renderRepos() {
 
     reposEl.appendChild(li);
   }
+}
+
+function tickUptime() {
+  for (const s of sessions) {
+    const el = reposEl.querySelector(`[data-sess="${s.id}"] .sess-uptime`);
+    if (el) el.textContent = fmtUptime(s.created_at);
+  }
+}
+setInterval(tickUptime, 1000);
+
+function buildWS(sessId) {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const tokenQ = TOKEN ? `?token=${encodeURIComponent(TOKEN)}` : '';
+  return new WebSocket(`${proto}://${location.host}/api/sessions/${sessId}/pty${tokenQ}`);
+}
+
+function connectTab(state) {
+  const ws = buildWS(state.sess.id);
+  ws.binaryType = 'arraybuffer';
+  state.ws = ws;
+
+  const sendResize = () => {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({ t: 'resize', cols: state.term.cols, rows: state.term.rows }));
+  };
+  state.sendResize = sendResize;
+
+  ws.onopen = () => {
+    state.attempt = 0;
+    setStatus('connected', 'ok');
+    if (activeId === state.sess.id) { state.fit.fit(); sendResize(); state.term.focus(); }
+  };
+  ws.onmessage = (e) => {
+    if (typeof e.data === 'string') state.term.write(e.data);
+    else state.term.write(new Uint8Array(e.data));
+  };
+  ws.onclose = () => {
+    if (state.userClosed) return;
+    if (state.attempt >= MAX_RECONNECT_ATTEMPTS) {
+      state.term.write('\r\n\x1b[31m[connection lost — reload page to retry]\x1b[0m\r\n');
+      setStatus('disconnected', 'err');
+      return;
+    }
+    const delay = Math.min(200 * 2 ** state.attempt, MAX_RECONNECT_DELAY);
+    state.attempt++;
+    state.term.write(`\r\n\x1b[33m[reconnecting in ${delay}ms (attempt ${state.attempt})]\x1b[0m\r\n`);
+    setStatus('reconnecting', 'err');
+    state.reconnectTimer = setTimeout(() => connectTab(state), delay);
+  };
 }
 
 function openTab(sess) {
@@ -131,32 +218,20 @@ function openTab(sess) {
   term.open(panel);
   panel.addEventListener('click', () => term.focus());
 
-  const wsURL = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/sessions/${sess.id}/pty`;
-  const ws = new WebSocket(wsURL);
-  ws.binaryType = 'arraybuffer';
-
-  const sendResize = () => {
-    if (ws.readyState !== WebSocket.OPEN) return;
-    ws.send(JSON.stringify({ t: 'resize', cols: term.cols, rows: term.rows }));
+  const state = {
+    sess, term, fit, panel, tab,
+    ws: null, sendResize: () => {},
+    attempt: 0, reconnectTimer: null, userClosed: false,
   };
 
-  ws.onopen = () => {
-    setStatus('connected', 'ok');
-    if (activeId === sess.id) { fit.fit(); sendResize(); term.focus(); }
-  };
-  ws.onclose = () => {
-    setStatus('disconnected', 'err');
-    term.write('\r\n\x1b[31m[connection closed]\x1b[0m\r\n');
-  };
-  ws.onmessage = (e) => {
-    if (typeof e.data === 'string') term.write(e.data);
-    else term.write(new Uint8Array(e.data));
-  };
   term.onData((data) => {
-    if (ws.readyState === WebSocket.OPEN) ws.send(enc.encode(data));
+    if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+      state.ws.send(enc.encode(data));
+    }
   });
 
-  tabs.set(sess.id, { term, fit, ws, panel, tab, sendResize });
+  tabs.set(sess.id, state);
+  connectTab(state);
   activate(sess.id);
 }
 
@@ -182,7 +257,9 @@ function activate(id) {
 function closeTab(id) {
   const t = tabs.get(id);
   if (!t) return;
-  try { t.ws.close(); } catch {}
+  t.userClosed = true;
+  if (t.reconnectTimer) clearTimeout(t.reconnectTimer);
+  try { t.ws?.close(); } catch {}
   t.tab.remove();
   t.panel.remove();
   t.term.dispose();
@@ -207,7 +284,6 @@ async function refresh() {
     }
     setStatus(tabs.size ? 'connected' : 'ready', tabs.size ? 'ok' : '');
   } catch (e) {
-    setStatus('error', 'err');
     console.error(e);
   }
 }

@@ -128,9 +128,14 @@ header {
   padding: 2px 4px;
   border-radius: 3px;
   cursor: pointer;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
 }
 .sess-item:hover { background: var(--panel); color: var(--fg); }
 .sess-item.active { color: var(--accent); }
+.sess-status { font-size: 10px; opacity: 0.7; }
+.sess-uptime { font-size: 10px; opacity: 0.7; margin-left: auto; }
 
 .btn {
   background: transparent;
