@@ -9,9 +9,21 @@
 <body>
   <header>
     <span class="logo">pier</span>
-    <span id="status" class="status">disconnected</span>
+    <span id="status" class="status">loading</span>
   </header>
-  <div id="terminal"></div>
+  <div class="layout">
+    <aside id="sidebar">
+      <h2>Repos</h2>
+      <ul id="repos"></ul>
+      <button id="addRepo" class="btn">+ add repo</button>
+    </aside>
+    <main>
+      <div id="tabs"></div>
+      <div id="panels">
+        <div id="empty" class="empty">No active session. Add a repo, then start a session.</div>
+      </div>
+    </main>
+  </div>
   <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js"></script>
   <script src="/main.js"></script>
