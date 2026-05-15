@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -55,6 +56,31 @@ func dockerRunDetached(containerName, url, repoID, home string, creds *Credentia
 func dockerExec(container string, cmd ...string) (string, error) {
 	args := append([]string{"exec", container}, cmd...)
 	return dockerCLI(args...)
+}
+
+// probeRepoCreds spins a short-lived container that mounts the per-repo
+// home volume read-only and reports which CLI configs are populated.
+func probeRepoCreds(repoID string) (map[string]bool, error) {
+	script := `gh=false; glab=false; aws=false; gcp=false
+[ -s /home/claude/.config/gh/hosts.yml ] && gh=true
+[ -s /home/claude/.config/glab/config.yml ] && glab=true
+[ -s /home/claude/.aws/credentials ] && aws=true
+[ -f /home/claude/.config/gcloud/credentials.db ] && gcp=true
+printf '{"gh":%s,"glab":%s,"aws":%s,"gcp":%s}\n' "$gh" "$glab" "$aws" "$gcp"`
+	out, err := dockerCLI("run", "--rm",
+		"--entrypoint", "bash",
+		"-v", "pier-home-"+repoID+":/home/claude:ro",
+		imageName,
+		"-c", script,
+	)
+	if err != nil {
+		return nil, err
+	}
+	var result map[string]bool
+	if err := json.Unmarshal([]byte(out), &result); err != nil {
+		return nil, fmt.Errorf("parse probe output %q: %w", out, err)
+	}
+	return result, nil
 }
 
 func credEnvArgs(c *Credentials) []string {

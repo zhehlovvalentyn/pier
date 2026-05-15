@@ -45,6 +45,7 @@ func main() {
 	mux.HandleFunc("GET /api/repos", authMW(token, listReposHandler(state)))
 	mux.HandleFunc("POST /api/repos", authMW(token, createRepoHandler(state)))
 	mux.HandleFunc("DELETE /api/repos/{id}", authMW(token, deleteRepoHandler(state)))
+	mux.HandleFunc("GET /api/repos/{id}/creds", authMW(token, repoCredsHandler(state)))
 	mux.HandleFunc("GET /api/sessions", authMW(token, listSessionsHandler(state)))
 	mux.HandleFunc("POST /api/sessions", authMW(token, createSessionHandler(state)))
 	mux.HandleFunc("DELETE /api/sessions/{id}", authMW(token, deleteSessionHandler(state)))

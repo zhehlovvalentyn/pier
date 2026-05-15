@@ -30,6 +30,22 @@ func createRepoHandler(s *State) http.HandlerFunc {
 	}
 }
 
+func repoCredsHandler(s *State) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		if _, ok := s.FindRepo(id); !ok {
+			http.Error(w, "repo not found", http.StatusNotFound)
+			return
+		}
+		creds, err := probeRepoCreds(id)
+		if err != nil {
+			writeJSON(w, http.StatusOK, map[string]bool{})
+			return
+		}
+		writeJSON(w, http.StatusOK, creds)
+	}
+}
+
 func deleteRepoHandler(s *State) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")

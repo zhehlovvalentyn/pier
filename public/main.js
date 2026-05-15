@@ -175,9 +175,19 @@ function renderRepos() {
     actions.appendChild(tokens);
     li.appendChild(actions);
 
-    const form = buildCredForm(r);
+    const { form, setCreds } = buildCredForm(r);
     form.hidden = true;
-    tokens.onclick = () => { form.hidden = !form.hidden; };
+    tokens.onclick = async () => {
+      const willShow = form.hidden;
+      form.hidden = !form.hidden;
+      if (willShow) {
+        setCreds(null);
+        try {
+          const creds = await api('GET', `/api/repos/${r.id}/creds`);
+          setCreds(creds);
+        } catch { setCreds({}); }
+      }
+    };
     li.appendChild(form);
 
     reposEl.appendChild(li);
@@ -199,6 +209,23 @@ async function startSession(repo, credentials, skipPermissions) {
 function buildCredForm(repo) {
   const wrap = document.createElement('div');
   wrap.className = 'cred-form';
+
+  const status = document.createElement('div');
+  status.className = 'cred-current';
+  status.textContent = 'checking…';
+  wrap.appendChild(status);
+
+  const setCreds = (creds) => {
+    if (creds === null) { status.textContent = 'checking…'; return; }
+    const parts = [];
+    if (creds.gh) parts.push('gh');
+    if (creds.glab) parts.push('glab');
+    if (creds.aws) parts.push('aws');
+    if (creds.gcp) parts.push('gcp');
+    status.textContent = parts.length
+      ? `already configured: ${parts.join(', ')} — leave a field blank to keep its current value`
+      : 'no tokens configured yet for this repo';
+  };
 
   const fields = [
     { key: 'gh_token',       label: 'GitHub token',           type: 'password' },
@@ -248,7 +275,7 @@ function buildCredForm(repo) {
     wrap.hidden = true;
   };
   wrap.appendChild(submit);
-  return wrap;
+  return { form: wrap, setCreds };
 }
 
 async function pollGit() {
