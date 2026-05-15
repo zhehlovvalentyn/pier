@@ -78,6 +78,9 @@ func (s *State) saveLocked() error {
 func (s *State) ListRepos() []Repo {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.Repos == nil {
+		return []Repo{}
+	}
 	return slices.Clone(s.Repos)
 }
 
@@ -129,6 +132,9 @@ func (s *State) RemoveRepo(id string) error {
 func (s *State) ListSessions() []Session {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.Sessions == nil {
+		return []Session{}
+	}
 	return slices.Clone(s.Sessions)
 }
 
