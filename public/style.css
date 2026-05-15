@@ -1,0 +1,54 @@
+:root {
+  --bg: #0e1116;
+  --header-bg: #161b22;
+  --fg: #e6edf3;
+  --muted: #7d8590;
+  --accent: #4493f8;
+  --ok: #3fb950;
+  --err: #f85149;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 40px;
+  padding: 0 16px;
+  background: var(--header-bg);
+  border-bottom: 1px solid #30363d;
+}
+
+.logo {
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: var(--accent);
+}
+
+.status {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 2px 8px;
+  border: 1px solid #30363d;
+  border-radius: 12px;
+}
+
+.status.ok { color: var(--ok); border-color: var(--ok); }
+.status.err { color: var(--err); border-color: var(--err); }
+
+#terminal {
+  height: calc(100% - 40px);
+  padding: 8px;
+}
+
+.xterm, .xterm-viewport, .xterm-screen { background: var(--bg) !important; }
