@@ -14,12 +14,15 @@ You register a git URL; the first session for that repo clones it into a
 per-session workspace volume mounted at `/workspace`. Each session container
 runs Claude Code with:
 
-- per-session volume `pier-workspace-<sess_id>` for the clone
+- per-repo volume `pier-workspace-<repo_id>` for the clone — shared across
+  every session of the same repo so you only clone once
 - per-repo volume `pier-home-<repo_id>` mounted at `/home/claude` — Claude
   state, plus any service CLI configs (`~/.aws`, `~/.config/gh`, …) survive
   across sessions for the same repo
-- read-only mounts of host `~/.claude`, `~/.ssh`, `~/.gitconfig` synced at
-  start (skills, plugins, settings, git identity, SSH keys for cloning)
+- read-only mounts of host `~/.claude` and `~/.gitconfig` synced at start
+  (skills, plugins, settings, git identity). **No SSH mount** — use HTTPS
+  clone URLs with a `gh`/`glab` token so the container never sees your
+  host SSH keys.
 - baked-in CLIs: `claude`, `git`, `gh`, `glab`, `aws`, `gcloud`, plus
   `jq`, `vim`, `less`, `rsync`
 - `--dangerously-skip-permissions` — sandbox bounds the blast radius
@@ -27,8 +30,8 @@ runs Claude Code with:
 
 Containers run detached (`docker run -dit`) and survive browser disconnects.
 Closing a tab leaves the container running; deleting the session removes
-the container *and* the workspace volume. Deleting the repo also removes
-the per-repo home volume.
+just the container — the clone and Claude state stay in their volumes
+ready for the next session. Deleting the repo removes both volumes.
 
 ## Service tokens
 
@@ -102,8 +105,9 @@ The CLI reads the token from `~/.pier/token` and talks to the daemon at
 
 - `~/.pier/state.json` — repos + sessions (JSON, atomic writes)
 - `~/.pier/token` — random 24-byte hex; delete to regenerate on next start
-- `pier-data-<repo_id>` Docker volume — per-repo Claude state (auth, transcripts)
-- `pier-workspace-<sess_id>` Docker volume — per-session clone
+- `pier-home-<repo_id>` Docker volume — per-repo `/home/claude` (Claude
+  state, service CLI configs)
+- `pier-workspace-<repo_id>` Docker volume — per-repo clone
 - `pier-<sess_id>` Docker container
 
 Removing the daemon does not stop containers. Use the UI's **×** or

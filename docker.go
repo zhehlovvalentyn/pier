@@ -26,22 +26,19 @@ func dockerCLI(args ...string) (string, error) {
 	return trimmed, nil
 }
 
-func dockerRunDetached(containerName, sessID, url, repoID, home string, creds *Credentials) error {
+func dockerRunDetached(containerName, url, repoID, home string, creds *Credentials) error {
 	args := []string{
 		"run", "-dit",
 		"--name", containerName,
 		"--memory", "4g",
 		"--cpus", "2",
 		"--pids-limit", "512",
-		"-v", "pier-workspace-" + sessID + ":/workspace",
+		"-v", "pier-workspace-" + repoID + ":/workspace",
 		"-v", "pier-home-" + repoID + ":/home/claude",
 		"-v", home + "/.claude:/host-claude:ro",
 		"-v", home + "/.claude.json:/host-claude.json:ro",
 		"-e", "HOST_HOME=" + home,
 		"-e", "PIER_REPO_URL=" + url,
-	}
-	if _, err := os.Stat(home + "/.ssh"); err == nil {
-		args = append(args, "-v", home+"/.ssh:/host-ssh:ro")
 	}
 	if _, err := os.Stat(home + "/.gitconfig"); err == nil {
 		args = append(args, "-v", home+"/.gitconfig:/host-gitconfig:ro")

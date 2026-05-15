@@ -38,6 +38,7 @@ func deleteRepoHandler(s *State) http.HandlerFunc {
 			return
 		}
 		_ = dockerVolumeRm("pier-home-" + id)
+		_ = dockerVolumeRm("pier-workspace-" + id)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

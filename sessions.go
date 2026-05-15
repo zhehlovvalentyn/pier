@@ -48,7 +48,7 @@ func createSessionHandler(s *State) http.HandlerFunc {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		if err := dockerRunDetached(sess.Container, sess.ID, repo.URL, repo.ID, os.Getenv("HOME"), body.Credentials); err != nil {
+		if err := dockerRunDetached(sess.Container, repo.URL, repo.ID, os.Getenv("HOME"), body.Credentials); err != nil {
 			_ = s.RemoveSession(sess.ID)
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -66,7 +66,6 @@ func deleteSessionHandler(s *State) http.HandlerFunc {
 			return
 		}
 		_ = dockerStop(sess.Container)
-		_ = dockerVolumeRm("pier-workspace-" + sess.ID)
 		if err := s.RemoveSession(id); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
