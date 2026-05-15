@@ -32,10 +32,12 @@ func createRepoHandler(s *State) http.HandlerFunc {
 
 func deleteRepoHandler(s *State) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if err := s.RemoveRepo(r.PathValue("id")); err != nil {
+		id := r.PathValue("id")
+		if err := s.RemoveRepo(id); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		_ = dockerVolumeRm("pier-home-" + id)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

@@ -52,6 +52,22 @@ header {
 .status.ok { color: var(--ok); border-color: var(--ok); }
 .status.err { color: var(--err); border-color: var(--err); }
 
+.banner {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(248, 81, 73, 0.15);
+  border: 1px solid var(--err);
+  color: var(--err);
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  max-width: 60%;
+}
+.banner[hidden] { display: none; }
+.banner #bannerText { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 .layout {
   flex: 1;
   display: flex;
@@ -147,6 +163,35 @@ header {
   cursor: pointer;
 }
 .btn:hover { background: var(--panel); border-color: var(--accent); }
+
+.repo-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.cred-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+.cred-form[hidden] { display: none; }
+.cred-form input,
+.cred-form textarea {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--fg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  resize: vertical;
+}
+.cred-form input:focus,
+.cred-form textarea:focus { outline: none; border-color: var(--accent); }
 
 .icon-btn {
   background: transparent;

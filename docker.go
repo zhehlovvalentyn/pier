@@ -1,11 +1,21 @@
 package main
 
 import (
+	"encoding/base64"
 	"fmt"
 	"os"
 	"os/exec"
 	"strings"
 )
+
+type Credentials struct {
+	GHToken      string `json:"gh_token,omitempty"`
+	GLabToken    string `json:"glab_token,omitempty"`
+	AWSAccessKey string `json:"aws_access_key,omitempty"`
+	AWSSecretKey string `json:"aws_secret_key,omitempty"`
+	AWSRegion    string `json:"aws_region,omitempty"`
+	GCPSAJSON    string `json:"gcp_sa_json,omitempty"`
+}
 
 func dockerCLI(args ...string) (string, error) {
 	out, err := exec.Command("docker", args...).CombinedOutput()
@@ -16,7 +26,7 @@ func dockerCLI(args ...string) (string, error) {
 	return trimmed, nil
 }
 
-func dockerRunDetached(containerName, sessID, url, repoID, home string) error {
+func dockerRunDetached(containerName, sessID, url, repoID, home string, creds *Credentials) error {
 	args := []string{
 		"run", "-dit",
 		"--name", containerName,
@@ -24,36 +34,43 @@ func dockerRunDetached(containerName, sessID, url, repoID, home string) error {
 		"--cpus", "2",
 		"--pids-limit", "512",
 		"-v", "pier-workspace-" + sessID + ":/workspace",
-		"-v", "pier-data-" + repoID + ":/home/claude/.claude",
+		"-v", "pier-home-" + repoID + ":/home/claude",
 		"-v", home + "/.claude:/host-claude:ro",
 		"-v", home + "/.claude.json:/host-claude.json:ro",
 		"-e", "HOST_HOME=" + home,
 		"-e", "PIER_REPO_URL=" + url,
 	}
-	args = append(args, credMountArgs(home)...)
+	if _, err := os.Stat(home + "/.ssh"); err == nil {
+		args = append(args, "-v", home+"/.ssh:/host-ssh:ro")
+	}
+	if _, err := os.Stat(home + "/.gitconfig"); err == nil {
+		args = append(args, "-v", home+"/.gitconfig:/host-gitconfig:ro")
+	}
+	args = append(args, credEnvArgs(creds)...)
 	args = append(args, imageName)
 	_, err := dockerCLI(args...)
 	return err
 }
 
-// credMountArgs adds RO mounts for whichever host credential stores exist.
-// The entrypoint copies them in and fixes perms.
-func credMountArgs(home string) []string {
-	candidates := []struct {
-		src, dst string
-	}{
-		{home + "/.ssh", "/host-ssh:ro"},
-		{home + "/.gitconfig", "/host-gitconfig:ro"},
-		{home + "/.config/gh", "/host-gh:ro"},
-		{home + "/.config/glab", "/host-glab:ro"},
+func credEnvArgs(c *Credentials) []string {
+	if c == nil {
+		return nil
 	}
-	var args []string
-	for _, c := range candidates {
-		if _, err := os.Stat(c.src); err == nil {
-			args = append(args, "-v", c.src+":"+c.dst)
+	var out []string
+	add := func(k, v string) {
+		if v != "" {
+			out = append(out, "-e", k+"="+v)
 		}
 	}
-	return args
+	add("PIER_GH_TOKEN", c.GHToken)
+	add("PIER_GLAB_TOKEN", c.GLabToken)
+	add("PIER_AWS_ACCESS_KEY", c.AWSAccessKey)
+	add("PIER_AWS_SECRET_KEY", c.AWSSecretKey)
+	add("PIER_AWS_REGION", c.AWSRegion)
+	if c.GCPSAJSON != "" {
+		out = append(out, "-e", "PIER_GCP_SA_JSON_B64="+base64.StdEncoding.EncodeToString([]byte(c.GCPSAJSON)))
+	}
+	return out
 }
 
 func dockerStop(containerName string) error {

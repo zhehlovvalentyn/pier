@@ -31,7 +31,8 @@ func listSessionsHandler(s *State) http.HandlerFunc {
 func createSessionHandler(s *State) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
-			RepoID string `json:"repo_id"`
+			RepoID      string       `json:"repo_id"`
+			Credentials *Credentials `json:"credentials,omitempty"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			http.Error(w, "bad json", http.StatusBadRequest)
@@ -47,7 +48,7 @@ func createSessionHandler(s *State) http.HandlerFunc {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		if err := dockerRunDetached(sess.Container, sess.ID, repo.URL, repo.ID, os.Getenv("HOME")); err != nil {
+		if err := dockerRunDetached(sess.Container, sess.ID, repo.URL, repo.ID, os.Getenv("HOME"), body.Credentials); err != nil {
 			_ = s.RemoveSession(sess.ID)
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return

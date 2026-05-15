@@ -4,6 +4,18 @@ const panelsEl = document.getElementById('panels');
 const emptyEl = document.getElementById('empty');
 const statusEl = document.getElementById('status');
 const addRepoBtn = document.getElementById('addRepo');
+const bannerEl = document.getElementById('banner');
+const bannerTextEl = document.getElementById('bannerText');
+const bannerCloseBtn = document.getElementById('bannerClose');
+
+let bannerTimer;
+function showError(msg) {
+  bannerTextEl.textContent = msg;
+  bannerEl.hidden = false;
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => { bannerEl.hidden = true; }, 6000);
+}
+bannerCloseBtn.onclick = () => { bannerEl.hidden = true; clearTimeout(bannerTimer); };
 
 const enc = new TextEncoder();
 const MAX_RECONNECT_DELAY = 5000;
@@ -94,7 +106,7 @@ function renderRepos() {
     del.title = 'unregister repo';
     del.onclick = async () => {
       try { await api('DELETE', `/api/repos/${r.id}`); await refresh(); }
-      catch (e) { alert(e.message); }
+      catch (e) { showError(e.message); }
     };
     head.appendChild(del);
     li.appendChild(head);
@@ -124,21 +136,86 @@ function renderRepos() {
     }
     li.appendChild(sessList);
 
+    const actions = document.createElement('div');
+    actions.className = 'repo-actions';
+
     const start = document.createElement('button');
     start.className = 'btn';
     start.textContent = '+ session';
-    start.onclick = async () => {
-      try {
-        const s = await api('POST', '/api/sessions', { repo_id: r.id });
-        sessions.push(s);
-        renderRepos();
-        openTab(s);
-      } catch (e) { alert(e.message); }
-    };
-    li.appendChild(start);
+    start.onclick = () => startSession(r, null);
+    actions.appendChild(start);
+
+    const tokens = document.createElement('button');
+    tokens.className = 'btn';
+    tokens.textContent = 'tokens…';
+    actions.appendChild(tokens);
+    li.appendChild(actions);
+
+    const form = buildCredForm(r);
+    form.hidden = true;
+    tokens.onclick = () => { form.hidden = !form.hidden; };
+    li.appendChild(form);
 
     reposEl.appendChild(li);
   }
+}
+
+async function startSession(repo, credentials) {
+  try {
+    const body = { repo_id: repo.id };
+    if (credentials) body.credentials = credentials;
+    const s = await api('POST', '/api/sessions', body);
+    sessions.push(s);
+    renderRepos();
+    openTab(s);
+  } catch (e) { showError(e.message); }
+}
+
+function buildCredForm(repo) {
+  const wrap = document.createElement('div');
+  wrap.className = 'cred-form';
+
+  const fields = [
+    { key: 'gh_token',       label: 'GitHub token',           type: 'password' },
+    { key: 'glab_token',     label: 'GitLab token',           type: 'password' },
+    { key: 'aws_access_key', label: 'AWS access key',         type: 'text' },
+    { key: 'aws_secret_key', label: 'AWS secret key',         type: 'password' },
+    { key: 'aws_region',     label: 'AWS region (optional)',  type: 'text' },
+  ];
+  const inputs = {};
+  for (const f of fields) {
+    const input = document.createElement('input');
+    input.type = f.type;
+    input.placeholder = f.label;
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    wrap.appendChild(input);
+    inputs[f.key] = input;
+  }
+  const gcp = document.createElement('textarea');
+  gcp.placeholder = 'GCP service account JSON (paste full file)';
+  gcp.rows = 3;
+  gcp.spellcheck = false;
+  wrap.appendChild(gcp);
+
+  const submit = document.createElement('button');
+  submit.className = 'btn';
+  submit.textContent = 'start with tokens';
+  submit.onclick = () => {
+    const creds = {};
+    for (const k of Object.keys(inputs)) {
+      const v = inputs[k].value.trim();
+      if (v) creds[k] = v;
+    }
+    const gcpVal = gcp.value.trim();
+    if (gcpVal) creds.gcp_sa_json = gcpVal;
+    startSession(repo, Object.keys(creds).length ? creds : null);
+    for (const k of Object.keys(inputs)) inputs[k].value = '';
+    gcp.value = '';
+    wrap.hidden = true;
+  };
+  wrap.appendChild(submit);
+  return wrap;
 }
 
 function tickUptime() {
@@ -214,7 +291,7 @@ function openTab(sess) {
       sessions = sessions.filter(s => s.id !== sess.id);
       closeTab(sess.id);
       renderRepos();
-    } catch (err) { alert(err.message); }
+    } catch (err) { showError(err.message); }
   };
   tab.appendChild(close);
   tabsEl.appendChild(tab);
@@ -311,7 +388,7 @@ addRepoBtn.onclick = async () => {
   try {
     await api('POST', '/api/repos', { url });
     await refresh();
-  } catch (e) { alert(e.message); }
+  } catch (e) { showError(e.message); }
 };
 
 let resizeTimer;

@@ -14,18 +14,39 @@ You register a git URL; the first session for that repo clones it into a
 per-session workspace volume mounted at `/workspace`. Each session container
 runs Claude Code with:
 
-- per-session volume `pier-workspace-<sess_id>` containing the clone
-- per-repo volume `pier-data-<repo_id>` for Claude auth + transcripts
-- read-only mount of host `~/.claude` synced at start (skills, plugins, settings)
-- read-only mounts of host `~/.ssh`, `~/.gitconfig`, `~/.config/gh`,
-  `~/.config/glab` (whichever exist) — copied into the container and reused
-  for cloning + git operations
+- per-session volume `pier-workspace-<sess_id>` for the clone
+- per-repo volume `pier-home-<repo_id>` mounted at `/home/claude` — Claude
+  state, plus any service CLI configs (`~/.aws`, `~/.config/gh`, …) survive
+  across sessions for the same repo
+- read-only mounts of host `~/.claude`, `~/.ssh`, `~/.gitconfig` synced at
+  start (skills, plugins, settings, git identity, SSH keys for cloning)
+- baked-in CLIs: `claude`, `git`, `gh`, `glab`, `aws`, `gcloud`, plus
+  `jq`, `vim`, `less`, `rsync`
 - `--dangerously-skip-permissions` — sandbox bounds the blast radius
 - `--memory 4g --cpus 2 --pids-limit 512` resource caps
 
 Containers run detached (`docker run -dit`) and survive browser disconnects.
 Closing a tab leaves the container running; deleting the session removes
-the container *and* the workspace volume.
+the container *and* the workspace volume. Deleting the repo also removes
+the per-repo home volume.
+
+## Service tokens
+
+When starting a session, the UI lets you pass tokens for `gh`, `glab`,
+`aws`, and `gcloud`. **Pier never persists them** — they're passed to the
+container once via env, and the container's entrypoint materializes them
+into the per-repo home volume:
+
+| Service | Inputs                                | Resulting config |
+|---------|---------------------------------------|------------------|
+| gh      | personal access token                 | `gh auth login --with-token` + `gh auth setup-git` |
+| glab    | personal access token                 | `glab auth login --stdin` |
+| aws     | access key, secret key, region (opt.) | `~/.aws/credentials`, `~/.aws/config` |
+| gcloud  | service account JSON                  | `gcloud auth activate-service-account` |
+
+Subsequent sessions for the same repo reuse the materialized config from
+the home volume, so you only need to enter tokens once per repo. Leave
+fields blank to keep whatever's already in the volume.
 
 ## Status
 
