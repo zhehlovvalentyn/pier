@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -9,8 +10,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
+)
+
+const (
+	StatusRunning = "running"
+	StatusStopped = "stopped"
 )
 
 type Repo struct {
@@ -52,12 +59,15 @@ func LoadState(path string) (*State, error) {
 	return s, nil
 }
 
-func (s *State) save() error {
-	tmp := s.path + ".tmp"
-	data, err := json.MarshalIndent(s, "", "  ")
+// saveLocked marshals under the caller's lock, then drops the lock for disk I/O.
+func (s *State) saveLocked() error {
+	data, err := json.Marshal(s)
 	if err != nil {
 		return err
 	}
+	s.mu.Unlock()
+	defer s.mu.Lock()
+	tmp := s.path + ".tmp"
 	if err := os.WriteFile(tmp, data, 0o644); err != nil {
 		return err
 	}
@@ -67,20 +77,17 @@ func (s *State) save() error {
 func (s *State) ListRepos() []Repo {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := make([]Repo, len(s.Repos))
-	copy(out, s.Repos)
-	return out
+	return slices.Clone(s.Repos)
 }
 
 func (s *State) FindRepo(id string) (Repo, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, r := range s.Repos {
-		if r.ID == id {
-			return r, true
-		}
+	i := slices.IndexFunc(s.Repos, func(r Repo) bool { return r.ID == id })
+	if i < 0 {
+		return Repo{}, false
 	}
-	return Repo{}, false
+	return s.Repos[i], true
 }
 
 func (s *State) AddRepo(path, name string) (Repo, error) {
@@ -96,21 +103,17 @@ func (s *State) AddRepo(path, name string) (Repo, error) {
 	if !info.IsDir() {
 		return Repo{}, fmt.Errorf("not a directory: %s", abs)
 	}
-	if name == "" {
-		name = filepath.Base(abs)
-	}
+	name = cmp.Or(name, filepath.Base(abs))
 	id := repoID(abs)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, r := range s.Repos {
-		if r.ID == id {
-			return r, nil
-		}
+	if i := slices.IndexFunc(s.Repos, func(r Repo) bool { return r.ID == id }); i >= 0 {
+		return s.Repos[i], nil
 	}
 	repo := Repo{ID: id, Path: abs, Name: name}
 	s.Repos = append(s.Repos, repo)
-	if err := s.save(); err != nil {
+	if err := s.saveLocked(); err != nil {
 		return Repo{}, err
 	}
 	return repo, nil
@@ -119,67 +122,52 @@ func (s *State) AddRepo(path, name string) (Repo, error) {
 func (s *State) RemoveRepo(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, sess := range s.Sessions {
-		if sess.RepoID == id {
-			return fmt.Errorf("repo has active sessions; stop them first")
-		}
+	if slices.ContainsFunc(s.Sessions, func(x Session) bool { return x.RepoID == id }) {
+		return fmt.Errorf("repo has active sessions; stop them first")
 	}
-	idx := -1
-	for i, r := range s.Repos {
-		if r.ID == id {
-			idx = i
-			break
-		}
-	}
-	if idx < 0 {
+	i := slices.IndexFunc(s.Repos, func(r Repo) bool { return r.ID == id })
+	if i < 0 {
 		return fmt.Errorf("repo not found")
 	}
-	s.Repos = append(s.Repos[:idx], s.Repos[idx+1:]...)
-	return s.save()
+	s.Repos = slices.Delete(s.Repos, i, i+1)
+	return s.saveLocked()
 }
 
 func (s *State) ListSessions() []Session {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := make([]Session, len(s.Sessions))
-	copy(out, s.Sessions)
-	return out
+	return slices.Clone(s.Sessions)
 }
 
 func (s *State) FindSession(id string) (Session, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, sess := range s.Sessions {
-		if sess.ID == id {
-			return sess, true
-		}
+	i := slices.IndexFunc(s.Sessions, func(x Session) bool { return x.ID == id })
+	if i < 0 {
+		return Session{}, false
 	}
-	return Session{}, false
+	return s.Sessions[i], true
 }
 
 func (s *State) AddSession(repoID string) (Session, error) {
+	rid, err := randID(8)
+	if err != nil {
+		return Session{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	found := false
-	for _, r := range s.Repos {
-		if r.ID == repoID {
-			found = true
-			break
-		}
-	}
-	if !found {
+	if !slices.ContainsFunc(s.Repos, func(r Repo) bool { return r.ID == repoID }) {
 		return Session{}, fmt.Errorf("repo not found")
 	}
-	id := randID(8)
 	sess := Session{
-		ID:        id,
+		ID:        rid,
 		RepoID:    repoID,
-		Container: "pier-" + id,
-		Status:    "running",
+		Container: "pier-" + rid,
+		Status:    StatusRunning,
 		CreatedAt: time.Now().UTC(),
 	}
 	s.Sessions = append(s.Sessions, sess)
-	if err := s.save(); err != nil {
+	if err := s.saveLocked(); err != nil {
 		return Session{}, err
 	}
 	return sess, nil
@@ -188,30 +176,23 @@ func (s *State) AddSession(repoID string) (Session, error) {
 func (s *State) SetSessionStatus(id, status string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for i, sess := range s.Sessions {
-		if sess.ID == id {
-			s.Sessions[i].Status = status
-			_ = s.save()
-			return
-		}
+	i := slices.IndexFunc(s.Sessions, func(x Session) bool { return x.ID == id })
+	if i < 0 || s.Sessions[i].Status == status {
+		return
 	}
+	s.Sessions[i].Status = status
+	_ = s.saveLocked()
 }
 
 func (s *State) RemoveSession(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	idx := -1
-	for i, sess := range s.Sessions {
-		if sess.ID == id {
-			idx = i
-			break
-		}
-	}
-	if idx < 0 {
+	i := slices.IndexFunc(s.Sessions, func(x Session) bool { return x.ID == id })
+	if i < 0 {
 		return fmt.Errorf("session not found")
 	}
-	s.Sessions = append(s.Sessions[:idx], s.Sessions[idx+1:]...)
-	return s.save()
+	s.Sessions = slices.Delete(s.Sessions, i, i+1)
+	return s.saveLocked()
 }
 
 func repoID(absPath string) string {
@@ -219,10 +200,10 @@ func repoID(absPath string) string {
 	return hex.EncodeToString(sum[:4])
 }
 
-func randID(nBytes int) string {
+func randID(nBytes int) (string, error) {
 	b := make([]byte, nBytes)
 	if _, err := rand.Read(b); err != nil {
-		panic(err)
+		return "", err
 	}
-	return hex.EncodeToString(b)
+	return hex.EncodeToString(b), nil
 }

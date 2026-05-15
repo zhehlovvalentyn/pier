@@ -42,11 +42,13 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.Handle("/", http.FileServer(http.FS(sub)))
-	mux.HandleFunc("/api/repos", authMW(token, reposHandler(state)))
-	mux.HandleFunc("/api/repos/{id}", authMW(token, repoByIDHandler(state)))
-	mux.HandleFunc("/api/sessions", authMW(token, sessionsHandler(state)))
-	mux.HandleFunc("/api/sessions/{id}", authMW(token, sessionByIDHandler(state)))
-	mux.HandleFunc("/api/sessions/{id}/pty", authMW(token, wsPTYHandler(state)))
+	mux.HandleFunc("GET /api/repos", authMW(token, listReposHandler(state)))
+	mux.HandleFunc("POST /api/repos", authMW(token, createRepoHandler(state)))
+	mux.HandleFunc("DELETE /api/repos/{id}", authMW(token, deleteRepoHandler(state)))
+	mux.HandleFunc("GET /api/sessions", authMW(token, listSessionsHandler(state)))
+	mux.HandleFunc("POST /api/sessions", authMW(token, createSessionHandler(state)))
+	mux.HandleFunc("DELETE /api/sessions/{id}", authMW(token, deleteSessionHandler(state)))
+	mux.HandleFunc("GET /api/sessions/{id}/pty", authMW(token, wsPTYHandler(state)))
 
 	log.Printf("pier ready at http://%s/?token=%s", listenAddr, token)
 	log.Printf("state: %s  token: %s", statePath, tokenPath)

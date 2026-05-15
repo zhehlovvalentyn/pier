@@ -12,6 +12,8 @@ import (
 	"github.com/creack/pty"
 )
 
+const wsReadBuf = 32 * 1024
+
 type controlMsg struct {
 	Type string `json:"t"`
 	Cols uint16 `json:"cols"`
@@ -20,19 +22,14 @@ type controlMsg struct {
 
 func wsPTYHandler(s *State) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id := r.PathValue("id")
-		sess, ok := s.FindSession(id)
+		sess, ok := s.FindSession(r.PathValue("id"))
 		if !ok {
 			http.Error(w, "session not found", http.StatusNotFound)
 			return
 		}
-		if !dockerRunning(sess.Container) {
-			http.Error(w, "container not running", http.StatusConflict)
-			return
-		}
 
 		conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-			OriginPatterns: []string{listenAddr},
+			OriginPatterns: []string{"127.0.0.1", "localhost"},
 		})
 		if err != nil {
 			log.Printf("ws accept: %v", err)
@@ -55,7 +52,7 @@ func wsPTYHandler(s *State) http.HandlerFunc {
 		}()
 
 		go func() {
-			buf := make([]byte, 4096)
+			buf := make([]byte, wsReadBuf)
 			for {
 				n, err := ptmx.Read(buf)
 				if err != nil {

@@ -18,7 +18,6 @@ load_token() {
 api() {
   local method="$1"; shift
   local path="$1"; shift
-  load_token
   local args=(-sS -X "$method" -H "Authorization: Bearer ${TOKEN}")
   if [[ $# -gt 0 ]]; then
     args+=(-H "Content-Type: application/json" -d "$1")
@@ -26,7 +25,13 @@ api() {
   curl "${args[@]}" "http://${PIER_HOST}${path}"
 }
 
-abs_path() { python3 -c 'import os,sys;print(os.path.abspath(sys.argv[1]))' "$1"; }
+abs_path() {
+  local p="$1"
+  if [[ -d "$p" ]]; then ( cd "$p" && pwd ); return; fi
+  local d b
+  d=$(dirname -- "$p"); b=$(basename -- "$p")
+  ( cd "$d" 2>/dev/null && printf '%s/%s\n' "$PWD" "$b" ) || printf '%s\n' "$p"
+}
 
 cmd_register() {
   local path="${1:-$PWD}"
@@ -66,7 +71,6 @@ cmd_stop() {
 }
 
 cmd_open() {
-  load_token
   local url="http://${PIER_HOST}/?token=${TOKEN}"
   echo "$url"
   if command -v open >/dev/null; then open "$url"
@@ -75,7 +79,6 @@ cmd_open() {
 }
 
 cmd_token() {
-  load_token
   echo "http://${PIER_HOST}/?token=${TOKEN}"
 }
 
@@ -92,13 +95,18 @@ usage: pier <command> [args]
 EOF
 }
 
-case "${1:-}" in
-  register) shift; cmd_register "$@" ;;
-  start)    shift; cmd_start "$@" ;;
-  stop)     shift; cmd_stop "$@" ;;
+cmd="${1:-}"
+case "$cmd" in
+  ""|-h|--help) usage; exit 0 ;;
+  register|start|stop|list|open|token) load_token ;;
+  *) usage; exit 2 ;;
+esac
+shift
+case "$cmd" in
+  register) cmd_register "$@" ;;
+  start)    cmd_start "$@" ;;
+  stop)     cmd_stop "$@" ;;
   list)     cmd_list ;;
   open)     cmd_open ;;
   token)    cmd_token ;;
-  ""|-h|--help) usage ;;
-  *) usage; exit 2 ;;
 esac

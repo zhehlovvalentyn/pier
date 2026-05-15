@@ -6,8 +6,17 @@ import (
 	"strings"
 )
 
+func dockerCLI(args ...string) (string, error) {
+	out, err := exec.Command("docker", args...).CombinedOutput()
+	trimmed := strings.TrimSpace(string(out))
+	if err != nil {
+		return trimmed, fmt.Errorf("docker %s: %w (%s)", args[0], err, trimmed)
+	}
+	return trimmed, nil
+}
+
 func dockerRunDetached(containerName, repoPath, repoID, home string) error {
-	cmd := exec.Command("docker", "run", "-dit",
+	_, err := dockerCLI("run", "-dit",
 		"--name", containerName,
 		"--memory", "4g",
 		"--cpus", "2",
@@ -19,26 +28,27 @@ func dockerRunDetached(containerName, repoPath, repoID, home string) error {
 		"-e", "HOST_HOME="+home,
 		imageName,
 	)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("docker run: %w (%s)", err, strings.TrimSpace(string(out)))
-	}
-	return nil
+	return err
 }
 
+// dockerStop force-removes the container; rm -f handles running + stopped.
 func dockerStop(containerName string) error {
-	_ = exec.Command("docker", "stop", containerName).Run()
-	out, err := exec.Command("docker", "rm", "-f", containerName).CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("docker rm: %w (%s)", err, strings.TrimSpace(string(out)))
-	}
-	return nil
+	_, err := dockerCLI("rm", "-f", containerName)
+	return err
 }
 
-func dockerRunning(containerName string) bool {
-	out, err := exec.Command("docker", "inspect", "-f", "{{.State.Running}}", containerName).Output()
+// runningContainers returns the set of pier-* container names currently up.
+func runningContainers() (map[string]bool, error) {
+	out, err := dockerCLI("ps", "--filter", "name=pier-", "--format", "{{.Names}}")
 	if err != nil {
-		return false
+		return nil, err
 	}
-	return strings.TrimSpace(string(out)) == "true"
+	set := make(map[string]bool)
+	if out == "" {
+		return set, nil
+	}
+	for _, name := range strings.Split(out, "\n") {
+		set[strings.TrimSpace(name)] = true
+	}
+	return set, nil
 }

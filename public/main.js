@@ -67,8 +67,17 @@ function fmtUptime(createdAt) {
   return `${h}h ${m}m`;
 }
 
+const uptimeEls = new Map();
+
 function renderRepos() {
   reposEl.replaceChildren();
+  uptimeEls.clear();
+  const sessionsByRepo = new Map();
+  for (const s of sessions) {
+    const arr = sessionsByRepo.get(s.repo_id) || [];
+    arr.push(s);
+    sessionsByRepo.set(s.repo_id, arr);
+  }
   for (const r of repos) {
     const li = document.createElement('li');
     li.className = 'repo';
@@ -97,10 +106,9 @@ function renderRepos() {
 
     const sessList = document.createElement('ul');
     sessList.className = 'repo-sessions';
-    for (const s of sessions.filter(x => x.repo_id === r.id)) {
+    for (const s of sessionsByRepo.get(r.id) || []) {
       const sli = document.createElement('li');
       sli.className = 'sess-item' + (s.id === activeId ? ' active' : '');
-      sli.dataset.sess = s.id;
       const idSpan = document.createElement('span');
       idSpan.textContent = s.id.slice(0, 6);
       const statusSpan = document.createElement('span');
@@ -112,6 +120,7 @@ function renderRepos() {
       sli.append(idSpan, statusSpan, upSpan);
       sli.onclick = () => activate(s.id);
       sessList.appendChild(sli);
+      uptimeEls.set(s.id, upSpan);
     }
     li.appendChild(sessList);
 
@@ -133,9 +142,12 @@ function renderRepos() {
 }
 
 function tickUptime() {
+  if (uptimeEls.size === 0) return;
   for (const s of sessions) {
-    const el = reposEl.querySelector(`[data-sess="${s.id}"] .sess-uptime`);
-    if (el) el.textContent = fmtUptime(s.created_at);
+    const el = uptimeEls.get(s.id);
+    if (!el) continue;
+    const next = fmtUptime(s.created_at);
+    if (el.textContent !== next) el.textContent = next;
   }
 }
 setInterval(tickUptime, 1000);
@@ -259,7 +271,10 @@ function closeTab(id) {
   if (!t) return;
   t.userClosed = true;
   if (t.reconnectTimer) clearTimeout(t.reconnectTimer);
-  try { t.ws?.close(); } catch {}
+  if (t.ws) {
+    t.ws.onopen = t.ws.onclose = t.ws.onmessage = t.ws.onerror = null;
+    try { t.ws.close(); } catch {}
+  }
   t.tab.remove();
   t.panel.remove();
   t.term.dispose();
@@ -276,8 +291,10 @@ function closeTab(id) {
 
 async function refresh() {
   try {
-    repos = await api('GET', '/api/repos');
-    sessions = await api('GET', '/api/sessions');
+    [repos, sessions] = await Promise.all([
+      api('GET', '/api/repos'),
+      api('GET', '/api/sessions'),
+    ]);
     renderRepos();
     for (const s of sessions) {
       if (s.status === 'running' && !tabs.has(s.id)) openTab(s);

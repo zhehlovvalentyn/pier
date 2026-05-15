@@ -5,44 +5,38 @@ import (
 	"net/http"
 )
 
-func reposHandler(s *State) http.HandlerFunc {
+func listReposHandler(s *State) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		switch r.Method {
-		case http.MethodGet:
-			writeJSON(w, http.StatusOK, s.ListRepos())
-		case http.MethodPost:
-			var body struct {
-				Path string `json:"path"`
-				Name string `json:"name"`
-			}
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-				http.Error(w, "bad json", http.StatusBadRequest)
-				return
-			}
-			if body.Path == "" {
-				http.Error(w, "path required", http.StatusBadRequest)
-				return
-			}
-			repo, err := s.AddRepo(body.Path, body.Name)
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusBadRequest)
-				return
-			}
-			writeJSON(w, http.StatusCreated, repo)
-		default:
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		}
+		writeJSON(w, http.StatusOK, s.ListRepos())
 	}
 }
 
-func repoByIDHandler(s *State) http.HandlerFunc {
+func createRepoHandler(s *State) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id := r.PathValue("id")
-		if r.Method != http.MethodDelete {
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		var body struct {
+			Path string `json:"path"`
+			Name string `json:"name"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, "bad json", http.StatusBadRequest)
 			return
 		}
-		if err := s.RemoveRepo(id); err != nil {
+		if body.Path == "" {
+			http.Error(w, "path required", http.StatusBadRequest)
+			return
+		}
+		repo, err := s.AddRepo(body.Path, body.Name)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		writeJSON(w, http.StatusCreated, repo)
+	}
+}
+
+func deleteRepoHandler(s *State) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := s.RemoveRepo(r.PathValue("id")); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
