@@ -101,7 +101,7 @@ function renderRepos() {
 
     const path = document.createElement('div');
     path.className = 'repo-path';
-    path.textContent = r.path;
+    path.textContent = r.url;
     li.appendChild(path);
 
     const sessList = document.createElement('ul');
@@ -306,10 +306,10 @@ async function refresh() {
 }
 
 addRepoBtn.onclick = async () => {
-  const path = prompt('Absolute repo path');
-  if (!path) return;
+  const url = prompt('Git URL (SSH or HTTPS)');
+  if (!url) return;
   try {
-    await api('POST', '/api/repos', { path });
+    await api('POST', '/api/repos', { url });
     await refresh();
   } catch (e) { alert(e.message); }
 };

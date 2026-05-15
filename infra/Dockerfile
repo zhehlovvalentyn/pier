@@ -13,8 +13,9 @@ RUN ARCH=$(dpkg --print-architecture) \
 RUN npm install -g @anthropic-ai/claude-code
 
 RUN useradd -m -s /bin/bash claude \
- && mkdir -p /home/claude/.claude \
- && chown -R claude:claude /home/claude/.claude
+ && mkdir -p /home/claude/.claude /home/claude/.ssh /home/claude/.config /workspace \
+ && chmod 700 /home/claude/.ssh \
+ && chown -R claude:claude /home/claude /workspace
 
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh

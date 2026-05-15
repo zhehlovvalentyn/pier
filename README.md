@@ -10,16 +10,22 @@ tabs, no IDE bloat.
  └───────────┘           └──────────────┘        └─────────────┘
 ```
 
-Each session container runs Claude Code with:
+You register a git URL; the first session for that repo clones it into a
+per-session workspace volume mounted at `/workspace`. Each session container
+runs Claude Code with:
 
-- read-only mount of host `~/.claude` (skills, plugins, settings)
-- per-repo named volume `pier-data-<repo_id>` for auth + transcripts
-- host repo mounted at `/workspace`
+- per-session volume `pier-workspace-<sess_id>` containing the clone
+- per-repo volume `pier-data-<repo_id>` for Claude auth + transcripts
+- read-only mount of host `~/.claude` synced at start (skills, plugins, settings)
+- read-only mounts of host `~/.ssh`, `~/.gitconfig`, `~/.config/gh`,
+  `~/.config/glab` (whichever exist) — copied into the container and reused
+  for cloning + git operations
 - `--dangerously-skip-permissions` — sandbox bounds the blast radius
 - `--memory 4g --cpus 2 --pids-limit 512` resource caps
 
 Containers run detached (`docker run -dit`) and survive browser disconnects.
-Closing a tab leaves the container running; deleting the session stops it.
+Closing a tab leaves the container running; deleting the session removes
+the container *and* the workspace volume.
 
 ## Status
 
@@ -45,20 +51,26 @@ Bookmark `http://127.0.0.1:9876/`; the saved token survives reloads.
 ## Using it
 
 In the browser:
-- **+ add repo** — paste an absolute repo path
-- **+ session** under a repo — spawns a container, opens a tab
-- click a tab to switch, **×** to stop the session (container removed)
-- closing the browser leaves containers running; reopen to reattach
+- **+ add repo** — paste a git URL (SSH `git@host:org/repo.git` or HTTPS).
+- **+ session** under a repo — first session clones, opens a tab when ready.
+- click a tab to switch, **×** to stop the session (container + workspace
+  volume removed).
+- closing the browser leaves containers running; reopen to reattach.
+
+Cloning uses the host credentials copied into the container (`gh auth login`,
+`git config --global user.name/email`, and your SSH keys). If something fails
+to clone, the entrypoint drops you into the shell so you can debug.
 
 From a shell with the [CLI helper](bin/pier):
 
 ```bash
 export PATH="$PWD/bin:$PATH"
 
-pier register             # register $PWD as a repo
-pier start                # start a session for the repo at $PWD
+pier register             # register origin of $PWD
+pier register <git-url>   # register an explicit URL
+pier start                # start a session for $PWD's origin
 pier list                 # repos + sessions
-pier stop                 # stop all sessions for the repo at $PWD
+pier stop                 # stop all sessions for the repo
 pier open                 # open dashboard in browser (with token)
 ```
 
@@ -69,8 +81,9 @@ The CLI reads the token from `~/.pier/token` and talks to the daemon at
 
 - `~/.pier/state.json` — repos + sessions (JSON, atomic writes)
 - `~/.pier/token` — random 24-byte hex; delete to regenerate on next start
-- `pier-data-<repo_id>` Docker volume — per-repo CC state (auth, transcripts)
-- `pier-<sess_id>` Docker container — per session
+- `pier-data-<repo_id>` Docker volume — per-repo Claude state (auth, transcripts)
+- `pier-workspace-<sess_id>` Docker volume — per-session clone
+- `pier-<sess_id>` Docker container
 
 Removing the daemon does not stop containers. Use the UI's **×** or
 `pier stop` (or `docker rm -f pier-<id>`) to clean them up.
@@ -99,8 +112,11 @@ pier/
   `~/.pier/token` (mode 0600). Anyone with the token gets full control of
   every running session — keep the URL private.
 - Sandboxed Claude runs with `--dangerously-skip-permissions` inside the
-  container. The container has the mounted repo, your host `~/.claude`
-  read-only, and your `~/.claude.json` seeded once into the per-repo volume.
+  container. The clone lives in a per-session volume, host `~/.claude` is
+  read-only, and `~/.claude.json` is seeded once into the per-repo volume.
+  Host credentials (`~/.ssh`, `~/.gitconfig`, `~/.config/{gh,glab}`) are
+  mounted read-only and copied into the container at start — the container
+  can use them for git/gh/glab but can't modify the originals on the host.
   Don't expose the orchestrator port externally.
 
 ## License

@@ -25,44 +25,47 @@ api() {
   curl "${args[@]}" "http://${PIER_HOST}${path}"
 }
 
-abs_path() {
-  local p="$1"
-  if [[ -d "$p" ]]; then ( cd "$p" && pwd ); return; fi
-  local d b
-  d=$(dirname -- "$p"); b=$(basename -- "$p")
-  ( cd "$d" 2>/dev/null && printf '%s/%s\n' "$PWD" "$b" ) || printf '%s\n' "$p"
-}
-
 cmd_register() {
-  local path="${1:-$PWD}"
-  path=$(abs_path "$path")
-  api POST /api/repos "{\"path\":\"${path}\"}" | jq .
+  local url="${1:-}"
+  if [[ -z "$url" ]] && command -v git >/dev/null; then
+    url=$(git -C "$PWD" remote get-url origin 2>/dev/null || true)
+  fi
+  [[ -n "$url" ]] || die "usage: pier register <git-url> (or run inside a git repo with an 'origin' remote)"
+  api POST /api/repos "{\"url\":\"${url}\"}" | jq .
 }
 
 cmd_list() {
   echo "# repos"
-  api GET /api/repos | jq -r '.[] | "\(.id)  \(.name)  \(.path)"'
+  api GET /api/repos | jq -r '.[] | "\(.id)  \(.name)  \(.url)"'
   echo
   echo "# sessions"
   api GET /api/sessions | jq -r '.[] | "\(.id[:8])  \(.repo_id)  \(.status)  \(.created_at)"'
 }
 
-repo_id_for_path() {
-  local path; path=$(abs_path "$1")
-  api GET /api/repos | jq -r --arg p "$path" '.[] | select(.path == $p) | .id'
+repo_id_for_url() {
+  local url="$1"
+  api GET /api/repos | jq -r --arg u "$url" '.[] | select(.url == $u) | .id'
+}
+
+resolve_url() {
+  local arg="${1:-}"
+  if [[ -n "$arg" ]]; then printf '%s\n' "$arg"; return; fi
+  command -v git >/dev/null || die "no url given and git not on PATH"
+  git -C "$PWD" remote get-url origin 2>/dev/null \
+    || die "no url given and \$PWD has no 'origin' remote"
 }
 
 cmd_start() {
-  local path="${1:-$PWD}"
-  local rid; rid=$(repo_id_for_path "$path")
-  [[ -n "$rid" ]] || die "repo not registered: $(abs_path "$path") (run: pier register)"
+  local url; url=$(resolve_url "${1:-}")
+  local rid; rid=$(repo_id_for_url "$url")
+  [[ -n "$rid" ]] || die "repo not registered: $url (run: pier register $url)"
   api POST /api/sessions "{\"repo_id\":\"${rid}\"}" | jq .
 }
 
 cmd_stop() {
-  local path="${1:-$PWD}"
-  local rid; rid=$(repo_id_for_path "$path")
-  [[ -n "$rid" ]] || die "repo not registered"
+  local url; url=$(resolve_url "${1:-}")
+  local rid; rid=$(repo_id_for_url "$url")
+  [[ -n "$rid" ]] || die "repo not registered: $url"
   api GET /api/sessions | jq -r --arg r "$rid" '.[] | select(.repo_id == $r) | .id' | while read -r sid; do
     [[ -n "$sid" ]] || continue
     echo "stopping $sid"
@@ -86,9 +89,9 @@ usage() {
   cat <<EOF
 usage: pier <command> [args]
 
-  register [path]   register repo (defaults to \$PWD)
-  start    [path]   start session for repo at path
-  stop     [path]   stop all sessions for repo
+  register [url]    register a git remote (defaults to origin of \$PWD)
+  start    [url]    start a session for the repo at url (or \$PWD origin)
+  stop     [url]    stop all sessions for the repo
   list              list repos and sessions
   open              open dashboard in browser
   token             print dashboard URL with token

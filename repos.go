@@ -14,18 +14,14 @@ func listReposHandler(s *State) http.HandlerFunc {
 func createRepoHandler(s *State) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
-			Path string `json:"path"`
+			URL  string `json:"url"`
 			Name string `json:"name"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			http.Error(w, "bad json", http.StatusBadRequest)
 			return
 		}
-		if body.Path == "" {
-			http.Error(w, "path required", http.StatusBadRequest)
-			return
-		}
-		repo, err := s.AddRepo(body.Path, body.Name)
+		repo, err := s.AddRepo(body.URL, body.Name)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return

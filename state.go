@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -22,7 +23,7 @@ const (
 
 type Repo struct {
 	ID   string `json:"id"`
-	Path string `json:"path"`
+	URL  string `json:"url"`
 	Name string `json:"name"`
 }
 
@@ -90,28 +91,20 @@ func (s *State) FindRepo(id string) (Repo, bool) {
 	return s.Repos[i], true
 }
 
-func (s *State) AddRepo(path, name string) (Repo, error) {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return Repo{}, fmt.Errorf("abs path: %w", err)
+func (s *State) AddRepo(url, name string) (Repo, error) {
+	url = strings.TrimSpace(url)
+	if url == "" {
+		return Repo{}, fmt.Errorf("url required")
 	}
-	abs = filepath.Clean(abs)
-	info, err := os.Stat(abs)
-	if err != nil {
-		return Repo{}, fmt.Errorf("stat: %w", err)
-	}
-	if !info.IsDir() {
-		return Repo{}, fmt.Errorf("not a directory: %s", abs)
-	}
-	name = cmp.Or(name, filepath.Base(abs))
-	id := repoID(abs)
+	name = cmp.Or(name, nameFromURL(url))
+	id := repoID(url)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if i := slices.IndexFunc(s.Repos, func(r Repo) bool { return r.ID == id }); i >= 0 {
 		return s.Repos[i], nil
 	}
-	repo := Repo{ID: id, Path: abs, Name: name}
+	repo := Repo{ID: id, URL: url, Name: name}
 	s.Repos = append(s.Repos, repo)
 	if err := s.saveLocked(); err != nil {
 		return Repo{}, err
@@ -195,9 +188,23 @@ func (s *State) RemoveSession(id string) error {
 	return s.saveLocked()
 }
 
-func repoID(absPath string) string {
-	sum := sha256.Sum256([]byte(absPath))
+func repoID(url string) string {
+	sum := sha256.Sum256([]byte(url))
 	return hex.EncodeToString(sum[:4])
+}
+
+func nameFromURL(url string) string {
+	s := url
+	if i := strings.LastIndex(s, "/"); i >= 0 {
+		s = s[i+1:]
+	} else if i := strings.LastIndex(s, ":"); i >= 0 {
+		s = s[i+1:]
+	}
+	s = strings.TrimSuffix(s, ".git")
+	if s == "" {
+		return url
+	}
+	return s
 }
 
 func randID(nBytes int) (string, error) {
