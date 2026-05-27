@@ -23,10 +23,12 @@ runs Claude Code with:
   (skills, plugins, settings, git identity). **No SSH mount** — use HTTPS
   clone URLs with a `gh`/`glab` token so the container never sees your
   host SSH keys.
-- baked-in CLIs: `claude`, `git`, `gh`, `glab`, `aws`, `gcloud`, plus
-  `jq`, `vim`, `less`, `rsync`
+- baked-in CLIs: `claude`, `git`, `gh`, `glab`, `aws`, `gcloud`, `momentic`,
+  `playwright` (with Chromium), `rtk`, plus `jq`, `vim`, `less`, `rsync`.
+  `claude-code` is npm-refreshed on every start so you always run the latest.
 - `--dangerously-skip-permissions` — sandbox bounds the blast radius
-- `--memory 4g --cpus 2 --pids-limit 512` resource caps
+- `--memory 4g --cpus 2 --pids-limit 512 --shm-size 1g` resource caps
+  (the shm bump is for Chromium)
 
 Containers run detached (`docker run -dit`) and survive browser disconnects.
 Closing a tab leaves the container running; deleting the session removes
@@ -36,16 +38,17 @@ ready for the next session. Deleting the repo removes both volumes.
 ## Service tokens
 
 When starting a session, the UI lets you pass tokens for `gh`, `glab`,
-`aws`, and `gcloud`. **Pier never persists them** — they're passed to the
-container once via env, and the container's entrypoint materializes them
-into the per-repo home volume:
+`aws`, `gcloud`, and Momentic. **Pier never persists them** — they're
+passed to the container once via env, and the container's entrypoint
+materializes them into the per-repo home volume:
 
-| Service | Inputs                                | Resulting config |
-|---------|---------------------------------------|------------------|
-| gh      | personal access token                 | `gh auth login --with-token` + `gh auth setup-git` |
-| glab    | personal access token                 | `glab auth login --stdin` |
-| aws     | access key, secret key, region (opt.) | `~/.aws/credentials`, `~/.aws/config` |
-| gcloud  | service account JSON                  | `gcloud auth activate-service-account` |
+| Service  | Inputs                                | Resulting config |
+|----------|---------------------------------------|------------------|
+| gh       | personal access token                 | `gh auth login --with-token` + `gh auth setup-git` |
+| glab     | personal access token                 | `glab auth login --stdin` |
+| aws      | access key, secret key, region (opt.) | `~/.aws/credentials`, `~/.aws/config` |
+| gcloud   | service account JSON                  | `gcloud auth activate-service-account` |
+| momentic | API key                               | `~/.config/momentic/api_key` + `MOMENTIC_API_KEY` env |
 
 Subsequent sessions for the same repo reuse the materialized config from
 the home volume, so you only need to enter tokens once per repo. Leave
@@ -81,9 +84,9 @@ In the browser:
   volume removed).
 - closing the browser leaves containers running; reopen to reattach.
 
-Cloning uses the host credentials copied into the container (`gh auth login`,
-`git config --global user.name/email`, and your SSH keys). If something fails
-to clone, the entrypoint drops you into the shell so you can debug.
+Cloning uses an HTTPS URL plus whatever token you supplied in the session
+form (`gh` / `glab`). The container never sees your host SSH keys. If the
+clone fails, the entrypoint drops you into a shell so you can debug.
 
 From a shell with the [CLI helper](bin/pier):
 
@@ -96,6 +99,7 @@ pier start                # start a session for $PWD's origin
 pier list                 # repos + sessions
 pier stop                 # stop all sessions for the repo
 pier open                 # open dashboard in browser (with token)
+pier token                # print dashboard URL with token (no browser)
 ```
 
 The CLI reads the token from `~/.pier/token` and talks to the daemon at
@@ -137,12 +141,13 @@ pier/
   `~/.pier/token` (mode 0600). Anyone with the token gets full control of
   every running session — keep the URL private.
 - Sandboxed Claude runs with `--dangerously-skip-permissions` inside the
-  container. The clone lives in a per-session volume, host `~/.claude` is
-  read-only, and `~/.claude.json` is seeded once into the per-repo volume.
-  Host credentials (`~/.ssh`, `~/.gitconfig`, `~/.config/{gh,glab}`) are
-  mounted read-only and copied into the container at start — the container
-  can use them for git/gh/glab but can't modify the originals on the host.
-  Don't expose the orchestrator port externally.
+  container. The clone lives in a per-repo volume, host `~/.claude` is
+  mounted read-only and rsync'd into the per-repo home on start, and
+  `~/.gitconfig` is seeded once (subsequent starts preserve in-volume
+  credential helpers). **No `~/.ssh` mount** — supply gh/glab tokens via
+  the session form instead; pier passes them once via env and never
+  writes them back to host disk.
+- Don't expose the orchestrator port externally.
 
 ## License
 
