@@ -57,7 +57,7 @@ fields blank to keep whatever's already in the volume.
 ## Status
 
 Phase 3 polish. Multi-repo registry, multi-tab UI, bearer token auth, WS
-auto-reconnect, resource limits. See [DESIGN.md](DESIGN.md) for the full plan.
+auto-reconnect, resource limits.
 
 ## Quick start
 
@@ -121,7 +121,6 @@ Removing the daemon does not stop containers. Use the UI's **×** or
 
 ```
 pier/
-├── DESIGN.md             full design doc
 ├── main.go               entrypoint, routing
 ├── state.go              JSON-file state (repos, sessions)
 ├── auth.go               bearer-token middleware
