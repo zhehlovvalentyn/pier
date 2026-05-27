@@ -10,12 +10,13 @@ import (
 )
 
 type Credentials struct {
-	GHToken      string `json:"gh_token,omitempty"`
-	GLabToken    string `json:"glab_token,omitempty"`
-	AWSAccessKey string `json:"aws_access_key,omitempty"`
-	AWSSecretKey string `json:"aws_secret_key,omitempty"`
-	AWSRegion    string `json:"aws_region,omitempty"`
-	GCPSAJSON    string `json:"gcp_sa_json,omitempty"`
+	GHToken        string `json:"gh_token,omitempty"`
+	GLabToken      string `json:"glab_token,omitempty"`
+	AWSAccessKey   string `json:"aws_access_key,omitempty"`
+	AWSSecretKey   string `json:"aws_secret_key,omitempty"`
+	AWSRegion      string `json:"aws_region,omitempty"`
+	GCPSAJSON      string `json:"gcp_sa_json,omitempty"`
+	MomenticAPIKey string `json:"momentic_api_key,omitempty"`
 }
 
 func dockerCLI(args ...string) (string, error) {
@@ -34,6 +35,7 @@ func dockerRunDetached(containerName, url, repoID, home string, creds *Credentia
 		"--memory", "4g",
 		"--cpus", "2",
 		"--pids-limit", "512",
+		"--shm-size", "1g",
 		"-v", "pier-workspace-" + repoID + ":/workspace",
 		"-v", "pier-home-" + repoID + ":/home/claude",
 		"-v", home + "/.claude:/host-claude:ro",
@@ -61,12 +63,13 @@ func dockerExec(container string, cmd ...string) (string, error) {
 // probeRepoCreds spins a short-lived container that mounts the per-repo
 // home volume read-only and reports which CLI configs are populated.
 func probeRepoCreds(repoID string) (map[string]bool, error) {
-	script := `gh=false; glab=false; aws=false; gcp=false
+	script := `gh=false; glab=false; aws=false; gcp=false; momentic=false
 [ -s /home/claude/.config/gh/hosts.yml ] && gh=true
-[ -s /home/claude/.config/glab/config.yml ] && glab=true
+[ -s /home/claude/.config/glab-cli/config.yml ] && glab=true
 [ -s /home/claude/.aws/credentials ] && aws=true
-[ -f /home/claude/.config/gcloud/credentials.db ] && gcp=true
-printf '{"gh":%s,"glab":%s,"aws":%s,"gcp":%s}\n' "$gh" "$glab" "$aws" "$gcp"`
+[ -s /home/claude/.config/gcloud/credentials.db ] && gcp=true
+[ -s /home/claude/.config/momentic/api_key ] && momentic=true
+printf '{"gh":%s,"glab":%s,"aws":%s,"gcp":%s,"momentic":%s}\n' "$gh" "$glab" "$aws" "$gcp" "$momentic"`
 	out, err := dockerCLI("run", "--rm",
 		"--entrypoint", "bash",
 		"-v", "pier-home-"+repoID+":/home/claude:ro",
@@ -98,6 +101,7 @@ func credEnvArgs(c *Credentials) []string {
 	add("PIER_AWS_ACCESS_KEY", c.AWSAccessKey)
 	add("PIER_AWS_SECRET_KEY", c.AWSSecretKey)
 	add("PIER_AWS_REGION", c.AWSRegion)
+	add("PIER_MOMENTIC_API_KEY", c.MomenticAPIKey)
 	if c.GCPSAJSON != "" {
 		out = append(out, "-e", "PIER_GCP_SA_JSON_B64="+base64.StdEncoding.EncodeToString([]byte(c.GCPSAJSON)))
 	}

@@ -185,7 +185,7 @@ function renderRepos() {
         try {
           const creds = await api('GET', `/api/repos/${r.id}/creds`);
           setCreds(creds);
-        } catch { setCreds({}); }
+        } catch { setCreds('error'); }
       }
     };
     li.appendChild(form);
@@ -217,22 +217,25 @@ function buildCredForm(repo) {
 
   const setCreds = (creds) => {
     if (creds === null) { status.textContent = 'checking…'; return; }
+    if (creds === 'error') { status.textContent = 'could not probe tokens — leaving fields blank keeps any saved values'; return; }
     const parts = [];
     if (creds.gh) parts.push('gh');
     if (creds.glab) parts.push('glab');
     if (creds.aws) parts.push('aws');
     if (creds.gcp) parts.push('gcp');
+    if (creds.momentic) parts.push('momentic');
     status.textContent = parts.length
       ? `already configured: ${parts.join(', ')} — leave a field blank to keep its current value`
       : 'no tokens configured yet for this repo';
   };
 
   const fields = [
-    { key: 'gh_token',       label: 'GitHub token',           type: 'password' },
-    { key: 'glab_token',     label: 'GitLab token',           type: 'password' },
-    { key: 'aws_access_key', label: 'AWS access key',         type: 'text' },
-    { key: 'aws_secret_key', label: 'AWS secret key',         type: 'password' },
-    { key: 'aws_region',     label: 'AWS region (optional)',  type: 'text' },
+    { key: 'gh_token',         label: 'GitHub token',           type: 'password' },
+    { key: 'glab_token',       label: 'GitLab token',           type: 'password' },
+    { key: 'aws_access_key',   label: 'AWS access key',         type: 'text' },
+    { key: 'aws_secret_key',   label: 'AWS secret key',         type: 'password' },
+    { key: 'aws_region',       label: 'AWS region (optional)',  type: 'text' },
+    { key: 'momentic_api_key', label: 'Momentic API key',       type: 'password' },
   ];
   const inputs = {};
   for (const f of fields) {

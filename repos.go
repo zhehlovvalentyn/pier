@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 )
 
@@ -39,7 +40,8 @@ func repoCredsHandler(s *State) http.HandlerFunc {
 		}
 		creds, err := probeRepoCreds(id)
 		if err != nil {
-			writeJSON(w, http.StatusOK, map[string]bool{})
+			log.Printf("probe creds for %s: %v", id, err)
+			http.Error(w, "probe failed", http.StatusInternalServerError)
 			return
 		}
 		writeJSON(w, http.StatusOK, creds)

@@ -36,7 +36,21 @@ if [ -n "${HOST_HOME:-}" ]; then
   done
 fi
 
-[ -f /host-gitconfig ] && cp /host-gitconfig "${CLAUDE_HOME}/.gitconfig"
+# Seed gitconfig only on first start so per-volume helper config (set below
+# by gh / glab auth) survives subsequent container restarts.
+if [ -f /host-gitconfig ] && [ ! -f "${CLAUDE_HOME}/.gitconfig" ]; then
+  cp /host-gitconfig "${CLAUDE_HOME}/.gitconfig"
+fi
+
+# Always re-arm credential helpers based on what's in the volume, even when
+# no fresh token is passed. Without this, a session started without tokens
+# would lose access to previously-saved credentials.
+if [ -f "${CLAUDE_HOME}/.git-credentials" ]; then
+  git config --global credential.helper store
+fi
+if [ -f "${CLAUDE_HOME}/.config/gh/hosts.yml" ]; then
+  gh auth setup-git >/dev/null 2>&1 || true
+fi
 
 # Service credentials passed via env. Each block is idempotent — re-running
 # a session with the same token rewrites the config; passing no env leaves
@@ -83,6 +97,28 @@ if [ -n "${PIER_GCP_SA_JSON_B64:-}" ]; then
   gcloud auth activate-service-account --key-file="$TMP_SA" --quiet >/dev/null 2>&1 || true
   rm -f "$TMP_SA"
 fi
+
+# Persist Momentic API key so probe can detect it and so it's available to
+# every shell in the container without re-passing via env each session.
+if [ -n "${PIER_MOMENTIC_API_KEY:-}" ]; then
+  mkdir -p "${CLAUDE_HOME}/.config/momentic"
+  printf '%s' "$PIER_MOMENTIC_API_KEY" > "${CLAUDE_HOME}/.config/momentic/api_key"
+  chmod 600 "${CLAUDE_HOME}/.config/momentic/api_key"
+fi
+if [ -f "${CLAUDE_HOME}/.config/momentic/api_key" ]; then
+  export MOMENTIC_API_KEY="$(cat "${CLAUDE_HOME}/.config/momentic/api_key")"
+fi
+
+# Auto-update claude-code on every start. User-prefix install — the image's
+# /usr/local lib isn't writable by the claude user, and per-repo home volume
+# persists the updated version across restarts. Falls back to image baseline
+# if npm registry is unreachable.
+export NPM_CONFIG_PREFIX="${CLAUDE_HOME}/.npm-global"
+export PATH="${NPM_CONFIG_PREFIX}/bin:${PATH}"
+mkdir -p "${NPM_CONFIG_PREFIX}"
+echo "pier: refreshing claude-code..."
+npm install -g --silent @anthropic-ai/claude-code@latest >/dev/null 2>&1 \
+  || echo "pier: claude refresh failed, using image version"
 
 if [ -n "${PIER_REPO_URL:-}" ] && [ -z "$(ls -A /workspace 2>/dev/null)" ]; then
   echo "pier: cloning ${PIER_REPO_URL} into /workspace..."

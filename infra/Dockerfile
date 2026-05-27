@@ -1,4 +1,4 @@
-FROM node:20-bookworm
+FROM node:22-trixie
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
       curl ca-certificates gnupg git jq vim less rsync unzip \
@@ -33,8 +33,23 @@ RUN curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg | gpg --dea
  && apt-get update && apt-get install -y --no-install-recommends google-cloud-cli \
  && rm -rf /var/lib/apt/lists/*
 
-# Claude Code
+# Claude Code (baseline; entrypoint refreshes to latest on every start)
 RUN npm install -g @anthropic-ai/claude-code
+
+# Playwright + Chromium (system deps via --with-deps) and Momentic CLI.
+# PLAYWRIGHT_BROWSERS_PATH puts browsers in a system path so they survive
+# the per-repo /home/claude volume mount and don't redownload per repo.
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
+RUN npm install -g playwright momentic \
+ && npx --yes playwright install --with-deps chromium \
+ && chmod -R a+rx /opt/ms-playwright
+
+# rtk (Rust Token Killer) — CLI output compression. Prebuilt binary, no cargo.
+# Env var must be set on the sh side of the pipe, not on curl, otherwise
+# the installer falls back to $HOME/.local/bin which isn't on PATH.
+RUN curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/master/install.sh \
+      | RTK_INSTALL_DIR=/usr/local/bin sh \
+ && rtk --version
 
 RUN useradd -m -s /bin/bash claude \
  && mkdir -p /home/claude/.claude /home/claude/.ssh /home/claude/.config /home/claude/.aws /workspace \
