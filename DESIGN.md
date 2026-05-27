@@ -1,6 +1,12 @@
 # Claude Code Multi-Repo Web Sandbox — Design Doc
 
-Status: draft. Separate project — likely a new repo `claude-web-sandbox`.
+> **Status: historical.** This is the original design sketch that motivated
+> the project. The shipped implementation diverged in a few places — notably
+> the orchestrator is Go (not Node.js), state is a JSON file (not SQLite),
+> docker is driven via the CLI (not dockerode), and the frontend is plain
+> JS + xterm.js (no React/Vite/Tailwind). The working title was
+> `claude-web-sandbox`; the project shipped as `pier`. Kept in-tree for
+> context — see [README.md](README.md) for current behavior.
 
 ---
 

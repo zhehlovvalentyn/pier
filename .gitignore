@@ -6,3 +6,6 @@ state.db
 state.db-journal
 /pier
 vendor/
+.claude/
+.idea/
+.vscode/

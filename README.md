@@ -146,4 +146,4 @@ pier/
 
 ## License
 
-MIT (TBD).
+MIT — see [LICENSE](LICENSE).
