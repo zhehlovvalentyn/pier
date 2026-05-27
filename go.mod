@@ -1,4 +1,4 @@
-module github.com/valentyn-zhehlov/pier
+module github.com/zhehlovvalentyn/pier
 
 go 1.23
 
