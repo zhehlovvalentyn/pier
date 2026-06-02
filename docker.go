@@ -28,14 +28,21 @@ func dockerCLI(args ...string) (string, error) {
 	return trimmed, nil
 }
 
+func envOr(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
+
 func dockerRunDetached(containerName, url, repoID, home string, creds *Credentials, skipPerms bool) error {
 	args := []string{
-		"run", "-dit",
+		"run", "-dit", "--init",
 		"--name", containerName,
-		"--memory", "4g",
-		"--cpus", "2",
-		"--pids-limit", "512",
-		"--shm-size", "1g",
+		"--memory", envOr("PIER_MEMORY", "4g"),
+		"--cpus", envOr("PIER_CPUS", "2"),
+		"--pids-limit", envOr("PIER_PIDS_LIMIT", "512"),
+		"--shm-size", envOr("PIER_SHM_SIZE", "1g"),
 		"-v", "pier-workspace-" + repoID + ":/workspace",
 		"-v", "pier-home-" + repoID + ":/home/claude",
 		"-v", home + "/.claude:/host-claude:ro",

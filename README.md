@@ -27,8 +27,17 @@ runs Claude Code with:
   `playwright` (with Chromium), `rtk`, plus `jq`, `vim`, `less`, `rsync`.
   `claude-code` is npm-refreshed on every start so you always run the latest.
 - `--dangerously-skip-permissions` — sandbox bounds the blast radius
-- `--memory 4g --cpus 2 --pids-limit 512 --shm-size 1g` resource caps
-  (the shm bump is for Chromium)
+- `--init` (tini as PID 1) reaps orphaned browser children — without it
+  Chromium zombies accumulate across Momentic runs until `--pids-limit`
+  blocks new threads with `pthread_create: Resource temporarily unavailable`
+- resource caps, tunable via env on the `pier` process (defaults shown):
+  - `PIER_MEMORY=4g`
+  - `PIER_CPUS=2`
+  - `PIER_PIDS_LIMIT=512`
+  - `PIER_SHM_SIZE=1g` (shm bump is for Chromium)
+
+  For local 8-wide Momentic on a beefy host, try
+  `PIER_MEMORY=8g PIER_CPUS=8 PIER_PIDS_LIMIT=2048 PIER_SHM_SIZE=2g ./pier`.
 
 Containers run detached (`docker run -dit`) and survive browser disconnects.
 Closing a tab leaves the container running; deleting the session removes
